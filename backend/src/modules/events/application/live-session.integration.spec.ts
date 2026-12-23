@@ -258,6 +258,30 @@ describe('live sessions', () => {
     expect((await sessions.publicBySlug(session.slug)).seatsRemaining).toBe(1);
   });
 
+  it('keeps the payment test session to admins: hidden by slug, and only an admin can register', async () => {
+    const session = await createSession();
+    const { slug } = await sessions.getForAdmin(session.id);
+    const before = process.env.PAYMENT_TEST_SESSION_SLUG;
+    process.env.PAYMENT_TEST_SESSION_SLUG = slug;
+    try {
+      await expect(sessions.publicBySlug(slug)).rejects.toMatchObject({ status: 404 });
+      expect((await sessions.paymentTestSession()).title).toBe(session.title);
+
+      const student = await createUser();
+      await expect(sessions.register(student.id, session.id, answers)).rejects.toMatchObject({ status: 404 });
+      await expect(sessions.register(student.id, session.id, answers, ['EDUCATOR'])).rejects.toMatchObject({
+        status: 404,
+      });
+      const admin = await createUser();
+      await expect(sessions.register(admin.id, session.id, answers, ['ADMIN'])).resolves.toBeDefined();
+    } finally {
+      if (before === undefined) delete process.env.PAYMENT_TEST_SESSION_SLUG;
+      else process.env.PAYMENT_TEST_SESSION_SLUG = before;
+    }
+    // Any other session is unaffected.
+    expect((await sessions.publicBySlug(slug)).title).toBe(session.title);
+  });
+
   it('refuses an account without an email, and registration after the start', async () => {
     const session = await createSession();
     const mobileOnly = await createUser(null);

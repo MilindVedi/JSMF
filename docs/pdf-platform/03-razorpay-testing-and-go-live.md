@@ -164,7 +164,7 @@ One-time setup:
 
 Each test:
 
-1. Open `https://<main-website>/testapayment` → sign in → Pay now → pay ₹2.
+1. Open `https://<main-website>/testapayment` → sign in **with an admin account** (the page and the API refuse the test session to anyone else) → Pay now → pay ₹2.
 2. Verify: success screen, confirmation email, order PAID in admin.
 3. Refund it from the Razorpay Dashboard (Part 4) — this frees the account so the same account can pay again. One account can hold only one seat per session.
 

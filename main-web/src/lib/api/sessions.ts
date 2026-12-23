@@ -10,8 +10,8 @@ import type {
 export const sessionsApi = {
   landing: () => api.getAnonymous<SessionLanding>("/sessions"),
 
-  /** The cheap session behind /testapayment. 404 when the backend has none configured. */
-  paymentTest: () => api.getAnonymous<LiveSession>("/sessions/payment-test"),
+  /** The cheap session behind /testapayment. Admins only (403 otherwise); 404 when none is configured. */
+  paymentTest: () => api.get<LiveSession>("/sessions/payment-test"),
 
   options: () =>
     api.getAnonymous<{ exams: string[]; stages: string[] }>("/sessions/registration-options"),

@@ -287,14 +287,28 @@ export class LiveSessionService {
     };
   }
 
-  /** The session behind /testapayment, or 404 when none is configured. */
+  /**
+   * The session behind /testapayment, or 404 when none is configured. Admins
+   * only (the controller checks): nobody else can see or buy it.
+   */
   paymentTestSession() {
     const slug = this.config.get('PAYMENT_TEST_SESSION_SLUG');
     if (!slug) throw new NotFoundException('No payment test session is configured');
-    return this.publicBySlug(slug);
+    return this.publicBySlug(slug, { allowPaymentTest: true });
   }
 
-  async publicBySlug(slug: string) {
+  /** Whether a slug is the admin-only payment test session. */
+  private isPaymentTest(slug: string): boolean {
+    const testSlug = this.config.get('PAYMENT_TEST_SESSION_SLUG');
+    return testSlug !== '' && slug === testSlug;
+  }
+
+  /**
+   * A published session by slug. The payment test session answers 404 here
+   * like an unknown slug: it is reached only through paymentTestSession().
+   */
+  async publicBySlug(slug: string, { allowPaymentTest = false } = {}) {
+    if (!allowPaymentTest && this.isPaymentTest(slug)) throw new NotFoundException('Session not found');
     const session = await this.prisma.liveSession.findFirst({
       where: { product: { slug, status: ProductStatus.PUBLISHED, deletedAt: null } },
       include: SESSION_INCLUDE,
@@ -332,7 +346,16 @@ export class LiveSessionService {
    * it. Refusing a payment that already cleared would be far worse than a
    * session with one person over its nominal capacity.
    */
-  async register(userId: string, sessionId: string, answers: RegistrationAnswers): Promise<CheckoutResult> {
+  /**
+   * `roles` are the caller's: only an ADMIN may register for the payment test
+   * session; anyone else gets the same 404 as for an unknown session.
+   */
+  async register(
+    userId: string,
+    sessionId: string,
+    answers: RegistrationAnswers,
+    roles: readonly string[] = [],
+  ): Promise<CheckoutResult> {
     // Every refusal is logged with the reason, so "I clicked Book My Spot and
     // it didn't work" is answerable from the logs for that userId.
     // Explicitly typed so calls to it narrow like a `throw` would.
@@ -361,10 +384,13 @@ export class LiveSessionService {
       },
       // The days are what decide whether a late-registration session is still
       // running, so they are read here as well as the first day's start.
-      include: { days: true },
+      include: { days: true, product: { select: { slug: true } } },
     });
 
     if (!session) return refuse('session not found or unpublished', new NotFoundException('Session not found'));
+    if (this.isPaymentTest(session.product.slug) && !roles.includes('ADMIN')) {
+      refuse('payment test session, caller is not an admin', new NotFoundException('Session not found'));
+    }
 
     // No date yet means nothing has started, so registration stays open. So
     // does a session the admin has kept on sale after day 1 (`lateRegistration`),

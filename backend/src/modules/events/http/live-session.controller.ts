@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { Public } from '../../../common/decorators/public.decorator';
+import { Roles } from '../../../common/decorators/roles.decorator';
 import type { AuthenticatedUser } from '../../identity/application/auth.service';
 import { LiveSessionService } from '../application/live-session.service';
 import { NoSessionTestimonialsService } from '../application/no-session-testimonials.service';
@@ -47,9 +48,11 @@ export class LiveSessionController {
   }
 
   // Declared before ':slug', which would otherwise swallow this path.
-  @Public()
+  // Admins only: the test session is a real, cheap, buyable seat.
+  @ApiBearerAuth()
+  @Roles('ADMIN')
   @Get('payment-test')
-  @ApiOperation({ summary: 'The cheap session used to test the real checkout end to end' })
+  @ApiOperation({ summary: 'The cheap session used to test the real checkout end to end (admins only)' })
   paymentTest() {
     return this.sessions.paymentTestSession();
   }
@@ -83,6 +86,6 @@ export class LiveSessionController {
     @Body() dto: RegisterForSessionDto,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.sessions.register(user.id, id, dto);
+    return this.sessions.register(user.id, id, dto, user.roles);
   }
 }
